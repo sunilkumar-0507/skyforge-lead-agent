@@ -1,0 +1,64 @@
+name: Lead agent
+
+on:
+  schedule:
+    - cron: "30 2-22/2 * * 1-5"   # every 2 hours on weekdays (08:00 to 04:00 IST): full cycle
+    - cron: "30 3 * * *"          # 09:00 IST daily report
+    - cron: "45 3 * * 1"          # 09:15 IST Monday weekly report
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Command to run (run, send, inbox, report daily, report weekly, source)"
+        default: "run"
+
+concurrency:
+  group: lead-agent
+  cancel-in-progress: false
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BUSINESS_NAME: ${{ vars.BUSINESS_NAME || 'Skyforge' }}
+      SENDER_NAME: ${{ vars.SENDER_NAME }}
+      SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
+      SENDER_ADDRESS: ${{ vars.SENDER_ADDRESS }}
+      BUSINESS_WEBSITE: ${{ vars.BUSINESS_WEBSITE }}
+      REPORT_EMAIL: ${{ vars.REPORT_EMAIL }}
+      PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+      WARMUP_START_DATE: ${{ vars.WARMUP_START_DATE }}
+      MAX_PER_DAY: ${{ vars.MAX_PER_DAY }}
+      MAIL_USERNAME: ${{ vars.MAIL_USERNAME }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+      PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
+      MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Pick command
+        id: pick
+        env:
+          MANUAL_CMD: ${{ inputs.command }}
+        run: |
+          case "${{ github.event.schedule }}" in
+            "30 3 * * *") echo "cmd=report daily" >> "$GITHUB_OUTPUT" ;;
+            "45 3 * * 1") echo "cmd=report weekly" >> "$GITHUB_OUTPUT" ;;
+            "") echo "cmd=${MANUAL_CMD:-run}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "cmd=run" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Run agent
+        env:
+          CMD: ${{ steps.pick.outputs.cmd }}
+        run: |
+          case "$CMD" in
+            run|send|inbox|source|audit|score|draft|"report daily"|"report weekly") python -m skyforge $CMD ;;
+            *) echo "Unknown command: $CMD"; exit 1 ;;
+          esac

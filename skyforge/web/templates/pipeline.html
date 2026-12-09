@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="stats">
+  {% for st in ['approved'] + stages %}
+  <div class="stat"><b>{{ counts[st] }}</b><span class="muted">{{ st }}</span></div>
+  {% endfor %}
+</div>
+<table>
+  <tr><th>Lead</th><th>Stage</th><th>Last contact</th><th>Deal value</th></tr>
+  {% for lead in leads %}
+  <tr>
+    <td><a href="/leads/{{ lead.id }}">{{ lead.name }}</a><div class="muted">{{ lead.city }}, {{ lead.country }} · {{ lead.niche }}</div></td>
+    <td>{{ lead.stage }}</td>
+    <td class="muted">{{ lead.last_contacted_at.strftime('%d %b %Y') if lead.last_contacted_at else '-' }}</td>
+    <td>{{ '{:,.0f}'.format(lead.deal_value) if lead.deal_value else '' }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No leads in the pipeline yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

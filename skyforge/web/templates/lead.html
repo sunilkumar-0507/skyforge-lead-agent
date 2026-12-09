@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <b>{{ lead.name }}</b> <span class="pill">{{ lead.stage }}</span> <span class="pill">score {{ lead.score }}</span>
+  <div class="muted">{{ lead.category or lead.niche }} · {{ lead.address }}</div>
+  <div class="muted">Email: {{ lead.email or 'none' }} · Phone: {{ lead.phone or 'none' }} ·
+    {% if lead.website %}<a href="{{ lead.website }}" target="_blank" rel="noopener">website</a>{% else %}no website{% endif %}</div>
+  <div class="muted">Why: {{ lead.score_reasons|join(', ') }}</div>
+  <div class="muted">Found: {{ (lead.audit.problems or [])|join('; ') }}</div>
+  <form method="post" action="/leads/{{ lead.id }}/stage" class="row" style="margin-top:12px">
+    <div style="width:180px"><select name="stage">
+      {% for st in stages %}<option value="{{ st }}" {% if st == lead.stage %}selected{% endif %}>{{ st }}</option>{% endfor %}
+    </select></div>
+    <div style="width:160px"><input type="text" name="deal_value" placeholder="Deal value (₹)" value="{{ lead.deal_value or '' }}"></div>
+    <button>Update</button>
+  </form>
+</div>
+
+{% for r in lead.replies %}
+<div class="card {% if not r.handled %}warn{% endif %}">
+  <div class="muted">{{ r.received_at.strftime('%d %b %Y %H:%M') }} UTC · {{ r.label }}</div>
+  <pre>{{ r.body }}</pre>
+  {% if r.suggested_reply %}
+  <p class="muted" style="margin-top:12px">Suggested reply (copy it into your mailbox and send):</p>
+  <textarea class="short" readonly>{{ r.suggested_reply }}</textarea>
+  {% endif %}
+  {% if not r.handled %}
+  <form method="post" action="/replies/{{ r.id }}/handled" style="margin-top:8px"><button>Mark as handled</button></form>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% for m in lead.messages %}
+<div class="card">
+  <div class="muted">Step {{ m.step }} · {{ m.status }}{% if m.sent_at %} · sent {{ m.sent_at.strftime('%d %b %Y %H:%M') }} UTC{% elif m.scheduled_for %} · due {{ m.scheduled_for.strftime('%d %b %Y') }}{% endif %}</div>
+  <b>{{ m.subject }}</b>
+  <pre>{{ m.body }}</pre>
+</div>
+{% endfor %}
+
+<div class="card">
+  <form method="post" action="/leads/{{ lead.id }}/notes">
+    <label class="muted">Notes</label>
+    <textarea class="short" name="notes">{{ lead.notes }}</textarea>
+    <button style="margin-top:8px">Save notes</button>
+  </form>
+</div>
+
+<div class="card">
+  <b>History</b>
+  {% for e in lead.events|reverse %}
+  <div class="muted">{{ e.created_at.strftime('%d %b %H:%M') }} · {{ e.kind }} · {{ e.detail }}</div>
+  {% endfor %}
+</div>
+{% endblock %}

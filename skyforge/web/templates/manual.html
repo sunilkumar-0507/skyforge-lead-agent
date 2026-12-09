@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  These businesses look like good leads but have no public email. Reach them yourself: call during
+  business hours, visit, or use the contact form on their profile. Do not send them automated messages.
+  In India, check the number is not on the DND list before a sales call.
+</div>
+<table>
+  <tr><th>Lead</th><th>Phone</th><th>Why</th><th></th></tr>
+  {% for lead in leads %}
+  <tr>
+    <td><a href="/leads/{{ lead.id }}">{{ lead.name }}</a><div class="muted">{{ lead.city }}, {{ lead.country }} · {{ lead.rating or '-' }}★ ({{ lead.review_count }})</div></td>
+    <td>{{ lead.phone or '-' }}</td>
+    <td class="muted">{{ (lead.audit.problems or [])|join('; ') }}</td>
+    <td>
+      <form method="post" action="/leads/{{ lead.id }}/stage">
+        <input type="hidden" name="stage" value="contacted"><button>Contacted</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">None right now.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}
