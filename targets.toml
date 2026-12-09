@@ -1,0 +1,23 @@
+# What the agent searches for. Each [[search]] runs "<query> in <city>" on Google Places.
+# Start small: 1 or 2 niches, a few cities. Each city search uses 1 to `pages` Places calls.
+
+# Niches you are strongest in get +10 score
+priority_niches = ["dental clinic"]
+
+# Leave empty to allow every country except excluded_countries
+allowed_countries = ["IN", "SG", "GB", "US", "FR", "DE", "NL", "IE", "AE"]
+
+# Canada (CASL) is strict about cold email, so it is skipped by default
+excluded_countries = ["CA"]
+
+[[search]]
+niche = "dental clinic"
+query = "dental clinic"
+pages = 1
+cities = ["Pune, India", "Bengaluru, India", "Singapore", "Manchester, UK"]
+
+[[search]]
+niche = "interior designer"
+query = "interior designer"
+pages = 1
+cities = ["Hyderabad, India", "Chennai, India", "Singapore", "Austin, Texas"]

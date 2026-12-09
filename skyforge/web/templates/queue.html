@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="stats">
+  <div class="stat"><b>{{ leads|length }}</b><span class="muted">to approve</span></div>
+  <div class="stat"><b>{{ counts['approved'] }}</b><span class="muted">approved, queued</span></div>
+  <div class="stat"><b>{{ today }} / {{ cap }}</b><span class="muted">sent today / limit</span></div>
+  <div class="stat"><b>{{ counts['contacted'] }}</b><span class="muted">contacted</span></div>
+  <div class="stat"><b>{{ counts['replied'] }}</b><span class="muted">replied</span></div>
+  <div class="stat"><b>{{ counts['manual'] }}</b><span class="muted">contact by hand</span></div>
+</div>
+
+{% if paused %}
+<div class="card warn">
+  Sending is paused because too many emails bounced. Check your lead emails, then
+  <form method="post" action="/settings/resume" style="display:inline"><button>Resume sending</button></form>
+</div>
+{% endif %}
+
+{% if not leads %}
+<div class="card">Nothing to approve right now. New drafts appear after the next agent run.</div>
+{% else %}
+<form method="post" action="/approve-all" class="row" style="margin-bottom:16px">
+  {% for lead in leads %}<input type="hidden" name="lead_ids" value="{{ lead.id }}">{% endfor %}
+  <button class="primary">Approve all {{ leads|length }} as written</button>
+  <span class="muted">Or review and edit each one below.</span>
+</form>
+{% endif %}
+
+{% for lead in leads %}
+<div class="card">
+  <div class="row" style="justify-content:space-between">
+    <div>
+      <a href="/leads/{{ lead.id }}"><b>{{ lead.name }}</b></a>
+      <span class="pill">score {{ lead.score }}</span>
+      <div class="muted">{{ lead.category or lead.niche }} · {{ lead.city }}, {{ lead.country }} ·
+        {{ lead.rating or '-' }}★ ({{ lead.review_count }}) · to: {{ lead.email }}</div>
+      <div class="muted">
+        {% if lead.website %}<a href="{{ lead.website }}" target="_blank" rel="noopener">{{ lead.website }}</a> · {% endif %}
+        {{ (lead.audit.problems or ['no problems found'])|join('; ') }}
+      </div>
+    </div>
+  </div>
+  <form method="post" action="/leads/{{ lead.id }}/approve" style="margin-top:12px">
+    {% for m in lead.messages %}
+      {% if m.step == 0 %}
+        <label class="muted">Subject</label>
+        <input type="text" name="subject_{{ m.id }}" value="{{ m.subject }}">
+        <label class="muted">First email</label>
+        <textarea name="body_{{ m.id }}">{{ m.body }}</textarea>
+      {% else %}
+        <details>
+          <summary>Follow-up {{ m.step }}</summary>
+          <textarea class="short" name="body_{{ m.id }}">{{ m.body }}</textarea>
+        </details>
+      {% endif %}
+    {% endfor %}
+    <div class="row" style="margin-top:10px">
+      <label class="row" style="gap:4px"><input type="checkbox" name="include_followups" value="on" checked> include follow-ups</label>
+      <button class="primary">Approve</button>
+      <button class="danger" formaction="/leads/{{ lead.id }}/reject">Reject</button>
+    </div>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

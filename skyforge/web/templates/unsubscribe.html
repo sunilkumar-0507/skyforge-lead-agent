@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unsubscribe</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:60px auto;padding:0 20px;color:#1d2433}button{font:inherit;padding:8px 16px}</style>
+</head><body>
+{% if done %}
+<p>You're unsubscribed. {{ business }} won't email you again.</p>
+{% else %}
+<p>Stop all emails from {{ business }}?</p>
+<form method="post" action="/u/{{ lead_id }}/{{ token }}"><button>Unsubscribe</button></form>
+{% endif %}
+</body></html>
