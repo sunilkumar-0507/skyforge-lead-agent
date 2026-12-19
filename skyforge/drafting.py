@@ -8,7 +8,7 @@ import logging
 
 from sqlalchemy import func, select
 
-from skyforge import config, db, llm
+from skyforge import config, db, llm, services
 
 log = logging.getLogger(__name__)
 
@@ -38,6 +38,8 @@ Rules:
 - First email: 60 to 110 words. Greet the business by name. Open with ONE specific, verifiable
   observation from the facts given (for example, many good reviews but no website). Say in one
   sentence how {st.business_name} would fix it and why that matters to their customers.
+  Pitch ONE service only: the first one under "Services that fit" (the others can appear in
+  follow-ups as a new angle). Explain it in plain words a shop owner would use, not jargon.
   End with one small ask: a free quick mockup or a 10-minute call.
 - Never invent facts, clients, results, numbers or prices. Do not mention prices or a portfolio.
 - No links, no attachments, no signature, no unsubscribe line (they are added automatically).
@@ -59,6 +61,7 @@ def lead_facts(lead: db.Lead) -> str:
     ]
     if audit.get("title"):
         lines.append(f"Their site title: {audit['title']}")
+    lines.append("Services that fit, best first:\n" + services.describe(lead.services or []))
     return "\n".join(lines)
 
 

@@ -13,7 +13,7 @@ from email.utils import parseaddr
 from bs4 import BeautifulSoup
 from sqlalchemy import select
 
-from skyforge import config, db, llm, notify
+from skyforge import config, db, followup, llm, notify
 
 log = logging.getLogger(__name__)
 
@@ -28,12 +28,7 @@ CLASSIFY_SCHEMA = {
     "required": ["label", "summary"],
     "additionalProperties": False,
 }
-REPLY_SCHEMA = {
-    "type": "object",
-    "properties": {"reply": {"type": "string"}},
-    "required": ["reply"],
-    "additionalProperties": False,
-}
+
 
 
 def plain_text(msg: RawEmail) -> str:
@@ -87,24 +82,6 @@ def classify(lead: db.Lead, body: str) -> dict:
         effort="low",
         max_tokens=1000,
     )
-
-
-def suggest_reply(lead: db.Lead, body: str) -> str:
-    st = config.settings
-    first = next((m for m in lead.messages if m.step == 0), None)
-    data = llm.ask_json(
-        model=st.draft_model,
-        system=(
-            f"You draft replies for {st.sender_name} of {st.business_name}, who builds {st.services_pitch}. "
-            "Be warm, brief (under 90 words) and move toward a short call. Never invent prices, clients or "
-            "results; if they ask about price, say it depends on scope and offer a quick call to quote. "
-            "No signature."
-        ),
-        prompt=f"Our first email:\n{first.body if first else ''}\n\nTheir reply:\n{body}\n\nDraft our reply.",
-        schema=REPLY_SCHEMA,
-        effort="medium",
-    )
-    return data["reply"]
 
 
 def find_lead(s, msg: RawEmail) -> db.Lead | None:
@@ -161,6 +138,7 @@ def handle(s, raw: bytes, uid: str) -> str | None:
         body=body,
         label=label,
         imap_uid=uid,
+        message_id_header=(msg.get("Message-ID", "") or "").strip()[:255],
     )
     s.add(reply)
     if label == "auto_reply":
@@ -174,11 +152,14 @@ def handle(s, raw: bytes, uid: str) -> str | None:
         cancel_followups(lead)
         if lead.stage in ("contacted", "approved"):
             lead.stage = "replied"
-        if label in ("interested", "question"):
+        if label in followup.ANSWER_LABELS:
+            s.flush()
+            s.refresh(lead)
             try:
-                reply.suggested_reply = suggest_reply(lead, body)
-            except Exception as exc:
+                reply.suggested_reply = followup.draft_answer(lead, reply)
+            except Exception as exc:  # followup.run() retries on the next cycle
                 log.warning("Could not draft suggested reply: %s", exc)
+        if label in ("interested", "question"):
             notify.hot_lead(lead, reply, result.get("summary", ""))
     db.log(s, "reply", f"{label}: {result.get('summary', '')}", lead)
     return label

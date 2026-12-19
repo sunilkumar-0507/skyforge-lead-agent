@@ -37,6 +37,7 @@
 <header>
   <b>{{ business }} leads</b>
   <a href="/">Approve</a>
+  <a href="/conversations">Replies{% if inbox_count %} <span class="pill">{{ inbox_count }}</span>{% endif %}</a>
   <a href="/pipeline">Pipeline</a>
   <a href="/manual">Contact by hand</a>
 </header>

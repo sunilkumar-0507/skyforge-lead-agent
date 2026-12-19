@@ -8,8 +8,9 @@ Commands
   draft               write emails for qualified leads (needs approval on the dashboard)
   send                send approved emails within today's limit
   inbox               read replies and bounces
+  followup            draft answers to replies and nudges for quiet conversations (need approval)
   report daily|weekly email a report to REPORT_EMAIL
-  run                 one full cycle: inbox, source, audit, score, draft, send
+  run                 one full cycle: inbox, followup, source, audit, score, draft, send
   dashboard           start the web dashboard on http://localhost:8000
 """
 
@@ -20,7 +21,7 @@ import logging
 import os
 import sys
 
-from skyforge import audit, db, drafting, inbox, reports, scoring, sender, sourcing
+from skyforge import audit, db, drafting, followup, inbox, reports, scoring, sender, sourcing
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     dr.add_argument("--limit", type=int)
     sub.add_parser("send")
     sub.add_parser("inbox")
+    sub.add_parser("followup")
     rp = sub.add_parser("report")
     rp.add_argument("kind", choices=["daily", "weekly"])
     run = sub.add_parser("run")
@@ -74,10 +76,13 @@ def main(argv: list[str] | None = None) -> int:
         print(sender.run(), "sent")
     elif args.cmd == "inbox":
         print(inbox.run())
+    elif args.cmd == "followup":
+        print(followup.run())
     elif args.cmd == "report":
         print(reports.send(args.kind))
     elif args.cmd == "run":
         step("inbox", inbox.run)
+        step("followup", followup.run)
         step("source", sourcing.run, max_calls=args.max_calls)
         step("audit", audit.run)
         step("score", scoring.run)

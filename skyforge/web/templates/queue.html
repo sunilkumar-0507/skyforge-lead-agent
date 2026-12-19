@@ -38,6 +38,7 @@
         {% if lead.website %}<a href="{{ lead.website }}" target="_blank" rel="noopener">{{ lead.website }}</a> · {% endif %}
         {{ (lead.audit.problems or ['no problems found'])|join('; ') }}
       </div>
+      {% if lead.services %}<div class="muted">Pitch: {% for sv in lead.services %}<span class="pill">{{ sv.service|replace('_', ' ') }}</span> {% endfor %}{{ lead.services[0].why }}</div>{% endif %}
     </div>
   </div>
   <form method="post" action="/leads/{{ lead.id }}/approve" style="margin-top:12px">

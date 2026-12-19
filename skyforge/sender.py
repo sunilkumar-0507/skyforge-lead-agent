@@ -31,16 +31,23 @@ COUNTRY_TZ = {
     "IN": "Asia/Kolkata", "SG": "Asia/Singapore", "MY": "Asia/Kuala_Lumpur", "AE": "Asia/Dubai",
     "GB": "Europe/London", "IE": "Europe/Dublin", "FR": "Europe/Paris", "DE": "Europe/Berlin",
     "NL": "Europe/Amsterdam", "BE": "Europe/Brussels", "ES": "Europe/Madrid", "IT": "Europe/Rome",
-    "PT": "Europe/Lisbon", "SE": "Europe/Stockholm", "CH": "Europe/Zurich", "AU": "Australia/Sydney",
+    "PT": "Europe/Lisbon", "SE": "Europe/Stockholm", "CH": "Europe/Zurich", "DK": "Europe/Copenhagen", "AU": "Australia/Sydney",
     "NZ": "Pacific/Auckland", "US": "America/New_York", "CA": "America/Toronto",
 }
 
 
+# Countries that span several time zones: send only when it is business hours on both coasts
+WIDE_COUNTRIES = {"US": ("America/New_York", "America/Los_Angeles")}
+
+
 def local_business_hours(country: str, now_utc: datetime | None = None) -> bool:
     now_utc = now_utc or datetime.now(timezone.utc)
-    tz = ZoneInfo(COUNTRY_TZ.get(country, "UTC"))
-    local = now_utc.astimezone(tz)
-    return local.weekday() < 5 and 9 <= local.hour < 17
+    zones = WIDE_COUNTRIES.get(country) or (COUNTRY_TZ.get(country, "UTC"),)
+    for zone in zones:
+        local = now_utc.astimezone(ZoneInfo(zone))
+        if not (local.weekday() < 5 and 9 <= local.hour < 17):
+            return False
+    return True
 
 
 def daily_cap(s, today: date | None = None) -> int:
@@ -103,6 +110,9 @@ def smtp_send(em: EmailMessage) -> None:
         server.send_message(em)
 
 
+real_smtp_send = smtp_send  # lets the dashboard tell a test double from the real sender
+
+
 def save_to_sent_folder(em: EmailMessage) -> None:
     """Best effort: keep a copy in the mailbox's Sent folder so you can see it in Zoho."""
     st = config.settings
@@ -119,12 +129,15 @@ def due_messages(s, now: datetime) -> list[db.Message]:
         select(db.Message)
         .join(db.Lead)
         .where(db.Message.status == "approved")
-        .where(db.Lead.stage.in_(["approved", "contacted"]))
+        .where(
+            ((db.Message.kind == "sequence") & db.Lead.stage.in_(["approved", "contacted"]))
+            | ((db.Message.kind == "nudge") & db.Lead.stage.in_(["replied", "meeting", "proposal"]))
+        )
         .order_by(db.Message.step.desc(), db.Message.created_at)
     ).all()
     out = []
     for m in rows:
-        if m.step == 0 or (m.scheduled_for and m.scheduled_for <= now):
+        if m.step == 0 or m.kind == "nudge" or (m.scheduled_for and m.scheduled_for <= now):
             out.append(m)
     return out
 
@@ -161,10 +174,15 @@ def run(
                 continue
             if not local_business_hours(lead.country, now_utc):
                 continue
-            first = next((m for m in lead.messages if m.step == 0), None)
+            first = next((m for m in lead.messages if m.kind == "sequence" and m.step == 0), None)
             if msg.step > 0 and (not first or first.status != "sent"):
                 continue
-            em = build_email(msg, lead, thread_id=first.message_id_header if msg.step > 0 and first else "")
+            if msg.kind == "nudge":
+                from skyforge.followup import build_threaded
+
+                em = build_threaded(msg, lead)
+            else:
+                em = build_email(msg, lead, thread_id=first.message_id_header if msg.step > 0 and first else "")
             if count:
                 sleep(random.uniform(st.min_gap_seconds, st.min_gap_seconds * 2))
             try:
@@ -180,7 +198,7 @@ def run(
             msg.status = "sent"
             msg.sent_at = now
             msg.message_id_header = em["Message-ID"]
-            if msg.step == 0:
+            if msg.kind == "sequence" and msg.step == 0:
                 lead.stage = "contacted"
                 for later in lead.messages:
                     if later.step > 0 and later.step <= len(st.followup_days):

@@ -73,6 +73,7 @@ class Lead(Base):
     audit: Mapped[dict] = mapped_column(JSON, default=dict)
     score: Mapped[int] = mapped_column(Integer, default=0)
     score_reasons: Mapped[list] = mapped_column(JSON, default=list)
+    services: Mapped[list] = mapped_column(JSON, default=list)  # [{"service", "why"}], best first
     stage: Mapped[str] = mapped_column(String(30), default="found", index=True)
     deal_value: Mapped[float | None] = mapped_column(Float)
     notes: Mapped[str] = mapped_column(Text, default="")
@@ -86,13 +87,19 @@ class Lead(Base):
 
 
 class Message(Base):
-    """One email in a lead's sequence. Step 0 is the first email, 1..n are follow-ups."""
+    """One email to a lead.
+
+    kind "sequence": the cold sequence; step 0 is the first email, 1..n are follow-ups.
+    kind "reply": our answer to something they wrote (sent from the dashboard).
+    kind "nudge": a follow-up in an ongoing conversation (they went quiet, or said "not now").
+    """
 
     __tablename__ = "messages"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"), index=True)
     step: Mapped[int] = mapped_column(Integer, default=0)
+    kind: Mapped[str] = mapped_column(String(20), default="sequence", index=True)
     subject: Mapped[str] = mapped_column(String(255))
     body: Mapped[str] = mapped_column(Text)
     # pending -> approved -> sent | rejected | cancelled | failed
@@ -120,6 +127,7 @@ class Reply(Base):
     suggested_reply: Mapped[str] = mapped_column(Text, default="")
     handled: Mapped[bool] = mapped_column(default=False)
     imap_uid: Mapped[str] = mapped_column(String(120), default="", index=True)
+    message_id_header: Mapped[str] = mapped_column(String(255), default="")
 
     lead: Mapped[Lead] = relationship(back_populates="replies")
 
@@ -173,6 +181,26 @@ def init(url: str | None = None) -> None:
     _engine = create_engine(_normalise_url(url or config.settings.database_url), pool_pre_ping=True)
     _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     Base.metadata.create_all(_engine)
+    _add_missing_columns(_engine)
+
+
+def _add_missing_columns(engine) -> None:
+    """Tiny migration: add columns introduced after a database was first created."""
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name in existing:
+                    continue
+                ddl_type = col.type.compile(dialect=engine.dialect)
+                default = ""
+                if col.default is not None and getattr(col.default, "is_scalar", False):
+                    value = col.default.arg
+                    default = f" DEFAULT '{value}'" if isinstance(value, str) else f" DEFAULT {value}"
+                conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {ddl_type}{default}'))
 
 
 @contextmanager

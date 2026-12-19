@@ -6,7 +6,7 @@ import logging
 
 from sqlalchemy import select
 
-from skyforge import config, db
+from skyforge import config, db, services
 from skyforge.audit import is_free_mail
 
 log = logging.getLogger(__name__)
@@ -82,12 +82,17 @@ def run() -> dict[str, int]:
     priority = {n.lower() for n in targets.get("priority_niches", [])}
     allowed = {c.upper() for c in targets.get("allowed_countries", [])}
     excluded = {c.upper() for c in targets.get("excluded_countries", list(DEFAULT_EXCLUDED))} - allowed
+    preferred = {
+        (t.get("niche") or t.get("query", "")).lower(): list(t.get("services", []))
+        for t in targets.get("search", [])
+    }
     result = {"qualified": 0, "manual": 0, "disqualified": 0}
     with db.session() as s:
         leads = s.scalars(select(db.Lead).where(db.Lead.stage == "audited")).all()
         for lead in leads:
             pts, reasons = score_lead(lead, priority, allowed)
             lead.score, lead.score_reasons = pts, reasons
+            lead.services = services.match_services(lead, preferred.get(lead.niche.lower()))
             if lead.business_status and lead.business_status != "OPERATIONAL":
                 lead.stage, why = "disqualified", "business not operational"
             elif lead.country in excluded:

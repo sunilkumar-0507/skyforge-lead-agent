@@ -1,23 +1,119 @@
-# What the agent searches for. Each [[search]] runs "<query> in <city>" on Google Places.
-# Start small: 1 or 2 niches, a few cities. Each city search uses 1 to `pages` Places calls.
+# What the agent searches for. Each [[search]] runs "<query> in <city>" on Google Places,
+# once per city per month. Every city costs `pages` Places calls (1 call = up to 20 businesses).
+#
+# Budget check: the agent stops at PLACES_MONTHLY_CALL_CAP (default 900, inside Google's free
+# 1,000 a month). The searches below add up to about 75 calls a month, which finds roughly
+# 1,500 businesses: far more than the 25-a-day sending limit can reach, so there's room to add more.
+#
+# `services` says what you'd most like to pitch to this kind of business. The agent still
+# checks each business's website and only pitches a service when it sees a real reason.
+# Service keys: website, ecommerce, digital_marketing, portfolio, booking, saas
 
 # Niches you are strongest in get +10 score
-priority_niches = ["dental clinic"]
+priority_niches = ["boutique clothing store", "dental clinic", "interior designer"]
 
 # Leave empty to allow every country except excluded_countries
-allowed_countries = ["IN", "SG", "GB", "US", "FR", "DE", "NL", "IE", "AE"]
+allowed_countries = [
+  "IN", "SG", "AE",                                   # Asia and Middle East
+  "GB", "IE",                                         # UK and Ireland
+  "US",                                               # United States
+  "NL", "DE", "FR", "ES", "PT", "IT", "SE", "DK", "BE", # Europe
+]
 
 # Canada (CASL) is strict about cold email, so it is skipped by default
 excluded_countries = ["CA"]
 
+# --- Online stores -------------------------------------------------------------
 [[search]]
-niche = "dental clinic"
-query = "dental clinic"
+niche = "boutique clothing store"
+query = "boutique clothing store"
+services = ["ecommerce", "digital_marketing"]
 pages = 1
-cities = ["Pune, India", "Bengaluru, India", "Singapore", "Manchester, UK"]
+cities = ["Jaipur, India", "Bengaluru, India", "Singapore", "Dubai", "Brighton, UK", "Austin, Texas", "Amsterdam"]
 
+[[search]]
+niche = "bakery"
+query = "cake shop bakery"
+services = ["ecommerce", "website"]
+pages = 1
+cities = ["Pune, India", "Kochi, India", "Singapore", "Leeds, UK", "Portland, Oregon", "Dublin"]
+
+[[search]]
+niche = "furniture store"
+query = "furniture store"
+services = ["ecommerce", "website"]
+pages = 1
+cities = ["Jodhpur, India", "Chennai, India", "Manchester, UK", "Charlotte, North Carolina", "Lisbon"]
+
+# --- Portfolio sites -------------------------------------------------------------
 [[search]]
 niche = "interior designer"
 query = "interior designer"
+services = ["portfolio", "website"]
 pages = 1
-cities = ["Hyderabad, India", "Chennai, India", "Singapore", "Austin, Texas"]
+cities = ["Hyderabad, India", "Mumbai, India", "Singapore", "Dubai", "Bristol, UK", "Miami, Florida", "Berlin"]
+
+[[search]]
+niche = "wedding photographer"
+query = "wedding photographer"
+services = ["portfolio", "booking"]
+pages = 1
+cities = ["Delhi, India", "Goa, India", "Singapore", "Edinburgh, UK", "Nashville, Tennessee", "Barcelona"]
+
+[[search]]
+niche = "architect"
+query = "architecture firm"
+services = ["portfolio", "website"]
+pages = 1
+cities = ["Ahmedabad, India", "London, UK", "Denver, Colorado", "Copenhagen"]
+
+# --- Websites, booking and digital marketing ------------------------------------
+[[search]]
+niche = "dental clinic"
+query = "dental clinic"
+services = ["booking", "website", "digital_marketing"]
+pages = 1
+cities = ["Pune, India", "Bengaluru, India", "Singapore", "Manchester, UK", "Phoenix, Arizona", "Dublin"]
+
+[[search]]
+niche = "beauty salon"
+query = "beauty salon spa"
+services = ["booking", "digital_marketing"]
+pages = 1
+cities = ["Chandigarh, India", "Indore, India", "Singapore", "Dubai", "Birmingham, UK", "Tampa, Florida"]
+
+[[search]]
+niche = "restaurant"
+query = "family restaurant"
+services = ["website", "digital_marketing", "booking"]
+pages = 1
+cities = ["Kolkata, India", "Lucknow, India", "Glasgow, UK", "San Antonio, Texas", "Rotterdam"]
+
+[[search]]
+niche = "real estate agency"
+query = "real estate agency"
+services = ["website", "digital_marketing", "saas"]
+pages = 1
+cities = ["Noida, India", "Coimbatore, India", "Dubai", "Nottingham, UK", "Orlando, Florida"]
+
+# --- Custom software / SaaS -------------------------------------------------------
+[[search]]
+niche = "coaching institute"
+query = "coaching institute"
+services = ["saas", "website"]
+pages = 1
+cities = ["Kota, India", "Patna, India", "Hyderabad, India", "Singapore"]
+
+[[search]]
+niche = "logistics company"
+query = "logistics company"
+services = ["saas", "website"]
+pages = 1
+cities = ["Chennai, India", "Ludhiana, India", "Singapore", "Dubai", "Leicester, UK", "Houston, Texas", "Antwerp"]
+
+[[search]]
+niche = "physiotherapy clinic"
+query = "physiotherapy clinic"
+services = ["booking", "saas", "website"]
+pages = 1
+cities = ["Mysuru, India", "Singapore", "Cardiff, UK", "Raleigh, North Carolina", "Stockholm"]

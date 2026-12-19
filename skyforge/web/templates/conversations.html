@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block content %}
+<h2 style="margin-top:0">Replies</h2>
+{% if not mailbox_ready %}
+<div class="card warn">The mailbox is not set up yet, so replies can't be sent from here. You can still copy a draft into your mailbox.</div>
+{% endif %}
+{% if not replies %}
+<div class="card">No replies waiting. When a lead writes back, it shows up here with a drafted answer.</div>
+{% endif %}
+{% for r in replies %}
+<div class="card warn">
+  <a href="/leads/{{ r.lead.id }}"><b>{{ r.lead.name }}</b></a>
+  <span class="pill">{{ r.label }}</span>
+  <div class="muted">{{ r.lead.city }}, {{ r.lead.country }} · {{ r.from_addr }} · {{ r.received_at.strftime('%d %b %Y %H:%M') }} UTC</div>
+  <pre style="margin:10px 0">{{ r.body }}</pre>
+  <form method="post" action="/replies/{{ r.id }}/send">
+    <label class="muted">Your answer (signature is added automatically)</label>
+    <textarea class="short" name="body" placeholder="Write your answer">{{ r.suggested_reply }}</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" {% if not mailbox_ready %}disabled{% endif %}>Send reply</button>
+      <button formaction="/replies/{{ r.id }}/handled">Mark as handled (no reply)</button>
+    </div>
+  </form>
+</div>
+{% endfor %}
+
+<h2>Nudges to approve</h2>
+<p class="muted">Drafted when a conversation went quiet after your answer, or when it's time to check back after a "not now".
+Approved nudges go out in the lead's business hours, in the same email thread.</p>
+{% if not nudges %}
+<div class="card">No nudges waiting.</div>
+{% endif %}
+{% for m in nudges %}
+<div class="card">
+  <a href="/leads/{{ m.lead.id }}"><b>{{ m.lead.name }}</b></a>
+  <div class="muted">{{ m.subject }} · to {{ m.lead.email }}</div>
+  <form method="post" action="/nudges/{{ m.id }}/approve" style="margin-top:8px">
+    <textarea class="short" name="body">{{ m.body }}</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary">Approve</button>
+      <button class="danger" formaction="/nudges/{{ m.id }}/reject">Don't send</button>
+    </div>
+  </form>
+</div>
+{% endfor %}
+{% endblock %}

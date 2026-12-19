@@ -48,6 +48,7 @@ def hot_lead(lead, reply, summary: str) -> None:
         f"{lead.name} ({lead.city}, {lead.country}) replied: {reply.label}.\n"
         f"{summary}\n\nTheir message:\n{reply.body}\n\n"
         f"Suggested reply:\n{reply.suggested_reply or '(none)'}\n\nOpen: {link}\n"
-        f"Reply to them from your outreach mailbox ({st.sender_email})."
+        f"Edit and send the reply from the dashboard (it threads under their email), "
+        f"or reply from your outreach mailbox ({st.sender_email})."
     )
     send_to_owner(f"Hot lead: {lead.name} replied ({reply.label})", text)

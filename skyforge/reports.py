@@ -20,9 +20,18 @@ def _events_since(s, kind: str, since) -> int:
 def daily_text(s) -> str:
     since = db.utcnow() - timedelta(days=1)
     counts = db.stage_counts(s)
-    pending = s.scalar(select(func.count(func.distinct(db.Message.lead_id))).where(db.Message.status == "pending")) or 0
+    pending = s.scalar(
+        select(func.count(func.distinct(db.Message.lead_id))).where(
+            db.Message.status == "pending", db.Message.kind == "sequence"
+        )
+    ) or 0
+    nudges = s.scalar(
+        select(func.count()).select_from(db.Message).where(db.Message.status == "pending", db.Message.kind == "nudge")
+    ) or 0
     hot = s.scalars(
-        select(db.Reply).where(db.Reply.handled.is_(False), db.Reply.label.in_(["interested", "question", "not_now"]))
+        select(db.Reply).where(
+            db.Reply.handled.is_(False), db.Reply.label.in_(["interested", "question", "not_now", "wrong_person"])
+        )
     ).all()
     lines = [
         f"{config.settings.business_name} agent, last 24 hours",
@@ -31,6 +40,7 @@ def daily_text(s) -> str:
         f"Leads qualified for email: {counts['qualified'] + counts['draft_pending']}",
         f"Leads to contact by hand (no email): {counts['manual']}",
         f"Drafts waiting for your approval: {pending} leads",
+        f"Conversation nudges waiting for your approval: {nudges}",
         f"Emails sent: {_events_since(s, 'sent', since)} (today's limit {daily_cap(s)})",
         f"Replies: {_events_since(s, 'reply', since)}, bounces: {_events_since(s, 'bounced', since)}",
         "",
@@ -39,6 +49,8 @@ def daily_text(s) -> str:
     if hot:
         lines += ["", "Replies needing you:"]
         lines += [f"- {r.lead.name}: {r.label} ({r.lead.email})" for r in hot]
+        if config.settings.public_url:
+            lines.append(f"Answer them: {config.settings.public_url}/conversations")
     if db.kv_get(s, "sending_paused") == "1":
         lines += ["", "WARNING: sending is paused because of bounces. Check the dashboard."]
     if config.settings.public_url:
@@ -49,7 +61,7 @@ def daily_text(s) -> str:
 def weekly_text(s) -> str:
     since = db.utcnow() - timedelta(days=7)
     sent_first = s.scalars(
-        select(db.Message).where(db.Message.step == 0, db.Message.sent_at >= since)
+        select(db.Message).where(db.Message.kind == "sequence", db.Message.step == 0, db.Message.sent_at >= since)
     ).all()
     replies = s.scalars(select(db.Reply).where(db.Reply.received_at >= since, db.Reply.label != "bounce")).all()
     by_niche_sent = Counter(m.lead.niche for m in sent_first)
@@ -73,6 +85,14 @@ def weekly_text(s) -> str:
     lines += ["", "Reply rate by country:"]
     for c, n in by_country_sent.most_common():
         lines.append(f"- {c}: {by_country_reply[c]}/{n} ({by_country_reply[c] / n:.0%})")
+    def pitched(lead) -> str:
+        return (lead.services or [{"service": "general"}])[0]["service"]
+
+    by_service_sent = Counter(pitched(m.lead) for m in sent_first)
+    by_service_reply = Counter(pitched(r.lead) for r in replies if r.label != "auto_reply")
+    lines += ["", "Reply rate by service pitched:"]
+    for sv, n in by_service_sent.most_common():
+        lines.append(f"- {sv}: {by_service_reply[sv]}/{n} ({by_service_reply[sv] / n:.0%})")
     lines += ["", "Pipeline now: " + ", ".join(f"{k} {v}" for k, v in db.stage_counts(s).items() if v)]
     return "\n".join(lines)
 
