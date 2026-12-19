@@ -55,3 +55,51 @@ def test_business_hours_by_country():
     monday_0430_utc = datetime(2026, 12, 7, 4, 30, tzinfo=timezone.utc)  # 10:00 IST, 23:30 New York (Sun)
     assert sender.local_business_hours("IN", monday_0430_utc)
     assert not sender.local_business_hours("US", monday_0430_utc)
+
+
+def test_service_matching():
+    from types import SimpleNamespace
+
+    from skyforge.services import match_services
+
+    shop = SimpleNamespace(niche="boutique clothing store", category="Clothing store", review_count=80,
+                           audit={"status": "no_website"})
+    assert [m["service"] for m in match_services(shop)][:2] == ["ecommerce", "website"]
+
+    photographer = SimpleNamespace(niche="photographer", category="", review_count=3, audit={"status": "social_only"})
+    assert match_services(photographer)[0]["service"] == "portfolio"
+
+    clinic = SimpleNamespace(niche="dental clinic", category="Dentist", review_count=120,
+                             audit={"status": "ok", "https": False, "mobile_viewport": True, "has_booking": False,
+                                    "word_count": 900, "title": "Clinic"})
+    got = [m["service"] for m in match_services(clinic)]
+    assert got[0] == "booking" and "website" in got and len(got) <= 3
+
+    good_site = SimpleNamespace(niche="logistics company", category="", review_count=40,
+                                audit={"status": "ok", "https": True, "mobile_viewport": True, "has_booking": False,
+                                       "word_count": 900, "title": "X"})
+    assert [m["service"] for m in match_services(good_site, ["saas"])] == ["saas"]
+
+
+def test_old_database_gets_new_columns(tmp_path):
+    import sqlalchemy as sa
+
+    from skyforge import db
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    eng = sa.create_engine(url)
+    with eng.begin() as c:
+        c.execute(sa.text("CREATE TABLE messages (id INTEGER PRIMARY KEY, lead_id INTEGER, step INTEGER, subject TEXT, body TEXT, status TEXT)"))
+        c.execute(sa.text("INSERT INTO messages (lead_id, step, subject, body, status) VALUES (1, 0, 's', 'b', 'sent')"))
+    db.init(url)
+    with eng.begin() as c:
+        assert c.execute(sa.text("SELECT kind FROM messages")).scalar() == "sequence"
+
+
+def test_us_waits_for_both_coasts():
+    from datetime import datetime, timezone
+
+    from skyforge import sender
+
+    assert not sender.local_business_hours("US", datetime(2026, 12, 7, 14, 30, tzinfo=timezone.utc))  # 6:30 PT
+    assert sender.local_business_hours("US", datetime(2026, 12, 7, 18, 30, tzinfo=timezone.utc))  # 13:30 ET, 10:30 PT

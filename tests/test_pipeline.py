@@ -71,6 +71,7 @@ def fake_transport(request: httpx.Request) -> httpx.Response:
 def fake_ask_json(*, model, system, prompt, schema, **kw):
     if "followups" in schema["properties"]:
         assert "Bright Teeth Clinic" in prompt and "not secure" in prompt
+        assert "Services that fit" in prompt and "online booking" in prompt
         return {
             "subject": "quick idea for bright teeth",
             "first_email": "Hi Bright Teeth team,\n\nYour clinic has 60 strong reviews, but the site isn't secure...",
@@ -78,7 +79,9 @@ def fake_ask_json(*, model, system, prompt, schema, **kw):
         }
     if "label" in schema["properties"]:
         return {"label": "interested", "summary": "Wants a call next week"}
-    return {"reply": "Great, does Tuesday 4pm IST work for a 10-minute call?"}
+    if "Services that fit" in prompt and "went quiet" not in prompt and "nudge" in prompt:
+        return {"body": "Just floating this back up: happy to share a quick booking page idea."}
+    return {"body": "Great, does Tuesday 4pm IST work for a 10-minute call?"}
 
 
 def test_full_pipeline(fresh, monkeypatch):
@@ -149,6 +152,7 @@ def test_full_pipeline(fresh, monkeypatch):
     raw["To"] = "sunil@skyforge.test"
     raw["Subject"] = "Re: a quick idea for Bright Teeth"
     raw["In-Reply-To"] = em["Message-ID"]
+    raw["Message-ID"] = "<them-1@brightteeth.example.in>"
     raw.set_content("Sounds good, can we talk next week?\n\nOn Mon, Sunil wrote:\n> Hi")
     with db.session() as s:
         assert inbox.handle(s, raw.as_bytes(), "101") == "interested"
@@ -160,7 +164,48 @@ def test_full_pipeline(fresh, monkeypatch):
         assert "Tuesday" in lead.replies[0].suggested_reply
     assert any("Hot lead" in m["Subject"] for m in notify.outbox)
 
-    # 9. Mark won with a deal value, then report
+    # 9. Answer from the dashboard: sent at once, threaded under their email
+    sent_replies: list[EmailMessage] = []
+    monkeypatch.setattr(sender, "smtp_send", sent_replies.append)
+    with db.session() as s:
+        reply_id = s.get(db.Lead, lead_id).replies[0].id
+    assert "Tuesday" in web.get("/conversations", auth=("sunil", "pw")).text
+    r = web.post(
+        f"/replies/{reply_id}/send",
+        data={"body": "Great, does Tuesday 4pm IST work?"},
+        auth=("sunil", "pw"),
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    out = sent_replies[0]
+    assert out["To"] == "hello@brightteeth.example.in"
+    assert out["Subject"] == "Re: a quick idea for Bright Teeth"
+    assert out["In-Reply-To"] == "<them-1@brightteeth.example.in>"
+    assert em["Message-ID"] in out["References"]
+    assert "Tuesday 4pm" in out.get_content() and "Sunil" in out.get_content()
+    with db.session() as s:
+        assert s.get(db.Reply, reply_id).handled
+
+    # 10. They go quiet: a nudge is drafted after 4 days, approved, then sent in the thread
+    from datetime import timedelta
+
+    from skyforge import followup
+
+    with db.session() as s:
+        sent_at = next(m for m in s.get(db.Lead, lead_id).messages if m.kind == "reply").sent_at
+    assert followup.run(now=sent_at + timedelta(days=2)) == {"answers": 0, "nudges": 0}
+    assert followup.run(now=sent_at + timedelta(days=5)) == {"answers": 0, "nudges": 1}
+    assert followup.run(now=sent_at + timedelta(days=6))["nudges"] == 0  # one open nudge at a time
+    with db.session() as s:
+        nudge = next(m for m in s.get(db.Lead, lead_id).messages if m.kind == "nudge")
+        assert nudge.status == "pending" and "/u/" in nudge.body
+    web.post(f"/nudges/{nudge.id}/approve", data={"body": ""}, auth=("sunil", "pw"))
+    later = datetime(2026, 12, 14, 5, 0, tzinfo=timezone.utc)  # Monday morning in India
+    outbox.clear()
+    assert sender.run(send=outbox.append, sleep=lambda _: None, now_utc=later) == 1
+    assert outbox[0]["References"].split()[-1] == out["Message-ID"]
+
+    # 11. Mark won with a deal value, then report
     web.post(f"/leads/{lead_id}/stage", data={"stage": "won", "deal_value": "25,000"}, auth=("sunil", "pw"))
     with db.session() as s:
         assert s.get(db.Lead, lead_id).deal_value == 25000
@@ -216,3 +261,63 @@ def test_bounce_suppresses(fresh):
     with db.session() as s:
         assert db.is_suppressed(s, "gone@biz.example")
         assert s.scalar(select(db.Lead.stage).where(db.Lead.email == "gone@biz.example")) == "bounced"
+
+
+def test_not_now_gets_a_checkin_later(fresh, monkeypatch):
+    from datetime import timedelta
+
+    from skyforge import followup
+
+    prompts = []
+
+    def fake(*, prompt, schema, **kw):
+        prompts.append(prompt)
+        if "label" in schema["properties"]:
+            return {"label": "not_now", "summary": "Busy until spring"}
+        return {"body": "Thanks, I'll check back in a couple of months."}
+
+    monkeypatch.setattr(llm, "ask_json", fake)
+    with db.session() as s:
+        lead = db.Lead(name="Cafe Uno", email="hi@cafeuno.example", country="GB", stage="contacted")
+        s.add(lead)
+        s.flush()
+        s.add(db.Message(lead_id=lead.id, step=0, subject="idea", body="b", status="sent", sent_at=db.utcnow()))
+        lead_id = lead.id
+    raw = EmailMessage()
+    raw["From"] = "hi@cafeuno.example"
+    raw["Subject"] = "Re: idea"
+    raw.set_content("Not right now, maybe in spring.")
+    with db.session() as s:
+        assert inbox.handle(s, raw.as_bytes(), "9") == "not_now"
+    with db.session() as s:
+        reply = s.get(db.Lead, lead_id).replies[0]
+        assert "check back" in reply.suggested_reply
+        followup.send_reply(s, reply, reply.suggested_reply, send=lambda em: None)
+        received = reply.received_at
+    # Our polite "ok" does not trigger quiet-nudges; the check-in waits CHECKIN_DAYS
+    assert followup.run(now=received + timedelta(days=20))["nudges"] == 0
+    assert followup.run(now=received + timedelta(days=61))["nudges"] == 1
+    with db.session() as s:
+        nudge = next(m for m in s.get(db.Lead, lead_id).messages if m.kind == "nudge")
+        assert nudge.status == "pending"
+    assert "not now" in prompts[-1]
+
+
+def test_new_reply_cancels_pending_nudge(fresh, monkeypatch):
+    monkeypatch.setattr(llm, "ask_json", lambda **kw: {"label": "question", "summary": "q"} if "label" in kw["schema"]["properties"] else {"body": "Answer"})
+    with db.session() as s:
+        lead = db.Lead(name="D", email="d@biz.example", country="US", stage="replied")
+        s.add(lead)
+        s.flush()
+        s.add(db.Message(lead_id=lead.id, step=-1, kind="nudge", subject="Re: x", body="b", status="pending"))
+        lead_id = lead.id
+    raw = EmailMessage()
+    raw["From"] = "d@biz.example"
+    raw["Subject"] = "Re: x"
+    raw.set_content("How long would it take?")
+    with db.session() as s:
+        assert inbox.handle(s, raw.as_bytes(), "10") == "question"
+    with db.session() as s:
+        lead = s.get(db.Lead, lead_id)
+        assert lead.messages[0].status == "cancelled"
+        assert lead.replies[0].suggested_reply == "Answer"

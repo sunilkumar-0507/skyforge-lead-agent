@@ -7,6 +7,7 @@
     {% if lead.website %}<a href="{{ lead.website }}" target="_blank" rel="noopener">website</a>{% else %}no website{% endif %}</div>
   <div class="muted">Why: {{ lead.score_reasons|join(', ') }}</div>
   <div class="muted">Found: {{ (lead.audit.problems or [])|join('; ') }}</div>
+  {% if lead.services %}<div class="muted">Pitch: {% for sv in lead.services %}<span class="pill">{{ sv.service|replace('_', ' ') }}</span> {{ sv.why }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
   <form method="post" action="/leads/{{ lead.id }}/stage" class="row" style="margin-top:12px">
     <div style="width:180px"><select name="stage">
       {% for st in stages %}<option value="{{ st }}" {% if st == lead.stage %}selected{% endif %}>{{ st }}</option>{% endfor %}
@@ -20,19 +21,26 @@
 <div class="card {% if not r.handled %}warn{% endif %}">
   <div class="muted">{{ r.received_at.strftime('%d %b %Y %H:%M') }} UTC · {{ r.label }}</div>
   <pre>{{ r.body }}</pre>
-  {% if r.suggested_reply %}
-  <p class="muted" style="margin-top:12px">Suggested reply (copy it into your mailbox and send):</p>
-  <textarea class="short" readonly>{{ r.suggested_reply }}</textarea>
-  {% endif %}
-  {% if not r.handled %}
-  <form method="post" action="/replies/{{ r.id }}/handled" style="margin-top:8px"><button>Mark as handled</button></form>
+  {% if not r.handled and r.label != 'bounce' %}
+  <form method="post" action="/replies/{{ r.id }}/send" style="margin-top:12px">
+    <input type="hidden" name="back" value="/leads/{{ lead.id }}">
+    <label class="muted">Your answer (signature is added automatically)</label>
+    <textarea class="short" name="body" placeholder="Write your answer">{{ r.suggested_reply }}</textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary">Send reply</button>
+      <button formaction="/replies/{{ r.id }}/handled">Mark as handled (no reply)</button>
+    </div>
+  </form>
+  {% elif r.suggested_reply %}
+  <p class="muted" style="margin-top:12px">Our answer:</p>
+  <pre>{{ r.suggested_reply }}</pre>
   {% endif %}
 </div>
 {% endfor %}
 
-{% for m in lead.messages %}
+{% for m in lead.messages|sort(attribute='created_at') %}
 <div class="card">
-  <div class="muted">Step {{ m.step }} · {{ m.status }}{% if m.sent_at %} · sent {{ m.sent_at.strftime('%d %b %Y %H:%M') }} UTC{% elif m.scheduled_for %} · due {{ m.scheduled_for.strftime('%d %b %Y') }}{% endif %}</div>
+  <div class="muted">{% if m.kind == 'sequence' %}{% if m.step == 0 %}First email{% else %}Follow-up {{ m.step }}{% endif %}{% elif m.kind == 'reply' %}Our reply{% else %}Nudge{% endif %} · {{ m.status }}{% if m.sent_at %} · sent {{ m.sent_at.strftime('%d %b %Y %H:%M') }} UTC{% elif m.scheduled_for %} · due {{ m.scheduled_for.strftime('%d %b %Y') }}{% endif %}</div>
   <b>{{ m.subject }}</b>
   <pre>{{ m.body }}</pre>
 </div>

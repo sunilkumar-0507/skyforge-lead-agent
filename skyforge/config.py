@@ -37,7 +37,8 @@ class Settings:
     services_pitch: str = field(
         default_factory=lambda: _env(
             "SERVICES_PITCH",
-            "websites, landing pages, personal portfolios, CRM and ERP setups for small businesses",
+            "websites, online stores, digital marketing, portfolio sites, and custom software (SaaS, CRM, ERP) "
+            "for small businesses",
         )
     )
 
@@ -74,6 +75,13 @@ class Settings:
     followup_days: list[int] = field(
         default_factory=lambda: [int(x) for x in _env("FOLLOWUP_DAYS", "3,7,14").split(",") if x]
     )
+
+    # Conversations: after we answer a reply, nudge if they go quiet (days after our last email),
+    # and check back this many days after a "not now"
+    nudge_days: list[int] = field(
+        default_factory=lambda: [int(x) for x in _env("NUDGE_DAYS", "4,10").split(",") if x]
+    )
+    checkin_days: int = field(default_factory=lambda: _int("CHECKIN_DAYS", 60))
 
     # Lead quality
     min_score: int = field(default_factory=lambda: _int("MIN_SCORE", 60))

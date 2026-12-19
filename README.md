@@ -1,11 +1,13 @@
 # Skyforge lead agent
 
-An AI agent that finds businesses with no website or a weak one, writes them a personal email with Claude,
-waits for your approval on a web dashboard, sends slowly from a warmed-up mailbox, follows up, tracks replies
-and deals, and emails you a daily and weekly report.
+An AI agent that finds businesses around the world that need digital work (a website, an online store,
+digital marketing, a portfolio site, online booking or custom software), works out which of those services
+each one needs, writes them a personal email with Claude, waits for your approval on a web dashboard, sends
+slowly from a warmed-up mailbox, follows up, and keeps the conversation going when they reply.
 
 ```
-Find (Google Places) -> Audit site + find email -> Score -> Claude drafts -> YOU APPROVE -> Send -> Follow up -> Replies -> Pipeline + reports
+Find (Google Places) -> Audit site + find email -> Score + match services -> Claude drafts -> YOU APPROVE -> Send
+  -> Follow up -> They reply -> Claude drafts your answer -> YOU SEND -> Nudge if they go quiet -> Pipeline + reports
 ```
 
 Nothing is ever sent without your approval on the dashboard.
@@ -70,7 +72,38 @@ On [render.com](https://render.com) create a free **Web Service** from this repo
 Put the Render address (e.g. `https://skyforge-leads.onrender.com`) in the `PUBLIC_URL` variable. It is used for the dashboard link in reports and for one-click unsubscribe links.
 
 ### 6. Choose your targets
-Edit `targets.toml`: niches, cities and countries. Start with 1 or 2 niches and a few cities, see which reply, then widen.
+Edit `targets.toml`: niches, cities, countries and the services to pitch to each niche. It ships with 13 niches
+across India, Singapore, Dubai, the UK, the US and Europe (about 75 Places calls a month). After a few weeks, keep
+the niches and cities that reply and drop the rest.
+
+## Which service gets pitched
+
+After the website audit, each lead is matched to up to 3 services, best first, and the first email pitches only
+the top one (follow-ups can try the others). Every match has a reason the agent actually saw:
+
+| Service | Pitched when |
+| --- | --- |
+| Online store (`ecommerce`) | a shop-type business with no website, or a site where customers can't order |
+| Portfolio site (`portfolio`) | a creative or expert business (designer, photographer, architect) with no site |
+| Online booking (`booking`) | an appointment business (clinic, salon, gym) with no booking on its site |
+| Website (`website`) | no site, a broken site, or one that is slow, insecure or not mobile-friendly |
+| Digital marketing (`digital_marketing`) | very thin page or no title (hard to find on Google), or a busy business that could win more from search |
+| Custom software (`saas`) | a busy business of a type that often runs on spreadsheets (logistics, institutes, clinics, real estate), when listed in `targets.toml` |
+
+The match shows on the dashboard next to each draft.
+
+## When someone replies
+
+1. The agent reads the mailbox every run. Bounces and opt-outs are suppressed for good; every other reply stops
+   the cold follow-ups.
+2. Claude labels the reply and drafts your answer for *interested*, *question*, *not now* and *wrong person*.
+   Interested replies and questions also email you an alert.
+3. Open **Replies** on the dashboard, edit the draft, and press **Send reply**. It goes out at once from your
+   outreach mailbox, threaded under their email, and a copy lands in your Zoho Sent folder.
+4. If they go quiet after your answer, a nudge is drafted after 4 days, then another after 10 (`NUDGE_DAYS`).
+   After a "not now", a friendly check-in is drafted 60 days later (`CHECKIN_DAYS`).
+   Nudges wait on the **Replies** page for your approval, then go out in the lead's business hours.
+5. Move the lead through meeting, proposal, won or lost on its page; won and lost stop all nudges.
 
 ## Run it on your own computer
 
@@ -82,7 +115,7 @@ python -m skyforge run --no-send   # find, audit, score and draft without sendin
 python -m skyforge dashboard       # open http://localhost:8000
 ```
 
-Commands: `init-db`, `source`, `audit`, `score`, `draft`, `send`, `inbox`, `report daily|weekly`, `run`, `dashboard`.
+Commands: `init-db`, `source`, `audit`, `score`, `draft`, `send`, `inbox`, `followup`, `report daily|weekly`, `run`, `dashboard`.
 
 ## How a lead is scored (0 to 85, emails go to 60+)
 
@@ -103,7 +136,7 @@ Good leads with no email go to the **Contact by hand** page with their phone num
 - Every email carries your name, Skyforge, your postal address and an opt-out line; a `List-Unsubscribe` header and one-click unsubscribe link are added.
 - "unsubscribe", "stop" or "no thanks" replies, unsubscribe clicks and bounces add the address to a permanent suppression list.
 - Follow-ups stop as soon as someone replies.
-- Sends only on weekdays, 9 AM to 5 PM in the recipient's time zone, with gaps between emails and a daily cap.
+- Sends only on weekdays, 9 AM to 5 PM in the recipient's time zone (for the US, only when it is business hours on both coasts), with gaps between emails and a daily cap.
 - Sending pauses by itself if more than 5% of emails bounce; resume from the dashboard after checking.
 - EU/UK leads are only emailed at business-domain addresses (GDPR / UK PECR). Canada is excluded by default (CASL).
 - India's DPDP Rules take full effect around May 2027; the agent already gives notice, opt-out and keeps only business contact data.
@@ -117,4 +150,5 @@ This is practical guidance, not legal advice.
 pip install -r requirements.txt
 python -m pytest
 ```
-The tests fake Google, Claude and the mailbox, and run the whole pipeline from sourcing to a won deal.
+The tests fake Google, Claude and the mailbox, and run the whole pipeline from sourcing, through a reply,
+your answer and a nudge, to a won deal.

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "Command to run (run, send, inbox, report daily, report weekly, source)"
+        description: "Command to run (run, send, inbox, followup, report daily, report weekly, source)"
         default: "run"
 
 concurrency:
@@ -59,6 +59,6 @@ jobs:
           CMD: ${{ steps.pick.outputs.cmd }}
         run: |
           case "$CMD" in
-            run|send|inbox|source|audit|score|draft|"report daily"|"report weekly") python -m skyforge $CMD ;;
+            run|send|inbox|followup|source|audit|score|draft|"report daily"|"report weekly") python -m skyforge $CMD ;;
             *) echo "Unknown command: $CMD"; exit 1 ;;
           esac
